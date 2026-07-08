@@ -1,0 +1,59 @@
+defaults:
+  - model: two_layer_linear
+  - datasets: synthetic
+  - dataloader: main
+  - _self_
+
+lambdas: [
+  0.0,
+  0.000001, 0.000003, 0.00001, 0.00003, 0.0001, 0.0003,
+  0.001, 0.003, 0.01, 0.03,
+  0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75,
+  1.0, 1.25, 1.5, 1.75, 2.0,
+  3.0, 5.0, 10.0
+]
+
+ablation:
+  enabled: true
+  hidden_widths: [32, 64, 128]
+  ranks: [2, 4, 8]
+  noise_levels: [0.1, 0.3, 0.5]
+  train_sizes: [64, 128, 256]
+  lambdas: [0.0, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 2.0]
+
+model:
+  hidden_width: 128
+
+datasets:
+  n_features: 20
+  rank: 4
+  n_train: 96
+  n_test: 4096
+  noise_std: 0.3
+  target_scale: 1.0
+  seed: 3
+
+dataloader:
+  batch_size: 64
+  num_workers: 0
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 0.01
+  weight_decay: 0.0
+
+loss_function:
+  _target_: src.loss.FactorizedFrobeniusLoss
+
+metrics:
+  eps: 1e-12
+
+trainer:
+  total_steps: 4000
+  eval_step: 100
+  device: auto
+  seed: 3
+  save_dir: saved
+
+writer:
+  run_name: hard_generalization

@@ -1,0 +1,408 @@
+\documentclass[11pt]{article}
+
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,russian]{babel}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\frob}[1]{\left\lVert #1 \right\rVert_F}
+\newcommand{\nuc}[1]{\left\lVert #1 \right\rVert_*}
+\newcommand{\figifexists}[2]{%
+    \IfFileExists{#1}{%
+        \begin{figure}[t]
+            \centering
+            \includegraphics[width=0.92\linewidth]{#1}
+            \caption{#2}
+        \end{figure}
+    }{}
+}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\bfseries Nuclear Norm Regularization for Deep Learning}
+\end{center}
+
+\section*{Постановка эксперимента}
+
+Целевая функция является линейным отображением $f:\R^n \to \R^n$ и аппроксимируется двухслойной линейной сетью без нелинейных активаций:
+$$
+    f(x) = BAx,
+    \qquad
+    A \in \R^{m \times n},
+    \qquad
+    B \in \R^{n \times m}.
+$$
+Обученная матрица произведения обозначается как
+$$
+    \widehat W = BA.
+$$
+
+Для каждого запуска выборки генерируются из стандартного нормального распределения:
+$$
+    x_i \sim \mathcal N(0, I_n).
+$$
+Целевые значения строятся с помощью матрицы $W$:
+$$
+    y_i = Wx_i + \sigma \varepsilon_i,
+    \qquad
+    \varepsilon_i \sim \mathcal N(0, I_n).
+$$
+Матрица $W$ строится как произведение двух тонких гауссовских матриц:
+$$
+    W_0 = UV,
+    \qquad
+    U \in \R^{n \times r},
+    \qquad
+    V \in \R^{r \times n},
+$$
+после чего нормируется по фробениусовой норме:
+$$
+    W = s \cdot \frac{W_0}{\frob{W_0}}\sqrt n,
+$$
+где $r$ задает ранг целевой матрицы, а $s$ задает масштаб целевой матрицы.
+
+Оптимизируется функционал
+$$
+    \mathcal L(A,B)
+    =
+    \frac{1}{N}\sum_{i=1}^{N}
+    \left\lVert BAx_i - y_i \right\rVert_2^2
+    +
+    \lambda
+    \left(
+        \frob{A}^2 + \frob{B}^2
+    \right).
+$$
+Случай $\lambda=0$ соответствует обучению без регуляризации. Все запуски с $\lambda>0$ соответствуют обучению с регуляризацией.
+
+Для каждого запуска сохраняются следующие величины:
+$$
+    \text{train loss}, \quad
+    \text{test loss}, \quad
+    \operatorname{srank}(\widehat W), \quad
+    \nuc{\widehat W}, \quad
+    \frob{\widehat W}, \quad
+    \left\lVert \widehat W - W \right\rVert_F,
+$$
+а также сингулярные значения $\widehat W$.
+
+\section*{Эксперимент 1}
+
+Этот эксперимент делает решают более сложную задачу (по сравнению с описанной в следующем эксперименте): используется маленькая обучающая выборка, больший размер скрытого слоя и довольно шумные целевые значения.
+
+\subsection*{Основной эксперимент}
+
+\begin{table}[h]
+\centering
+\caption{Конфиг основного эксперимента.}
+\begin{tabular}{ll}
+\toprule
+Параметр & Значение \\
+\midrule
+Размерность входа и выхода $n$ & 20 \\
+Скрытая ширина $m$ & 128 \\
+Ранг целевой матрицы $r$ & 4 \\
+Масштаб целевой матрицы $s$ & 1.0 \\
+Размер train-выборки & 96 \\
+Размер test-выборки & 4096 \\
+Стандартное отклонение шума $\sigma$ & 0.3 \\
+Batch size & 64 \\
+Оптимизатор & AdamW \\
+Learning rate & 0.01 \\
+Weight decay & 0 \\
+Число шагов обучения & 4000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Основные параметры эксперимента (Hydra-config "hard generalization" в репозитории) приведены в таблице 1.
+
+Коэффициент регуляризации перебирается по сетке (сетка подобрана как логарифмическая шкала от $10^{-6}$ до $10.0$ с добавлением некоторых промежуточных значений в районе наиболее эффективной с точки зрения влияния регуляризации области).
+\begin{multline*}
+\lambda \in
+\{0,\,
+10^{-6},\,10^{-5},\,10^{-4},\,
+10^{-3},\,10^{-2},\,3\cdot10^{-2},\,
+0.05,\,0.075,\,0.1,\,0.15,\,0.2,\,0.3,\\
+0.5,\,0.75,\,
+1.0,\,1.25,\,1.5,\,1.75,\,2.0,\,
+3.0,\,5.0,\,10.0
+\}.
+\end{multline*}
+
+\begin{table}[h]
+\centering
+\caption{Метрики для выбранных $\lambda$ (округление до трёх знаков).}
+\label{tab:hard-lambda-table}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rrrrrrr}
+\toprule
+$\lambda$ & Train loss & Test loss & Stable rank & Recovery error & Nuclear norm & Frobenius norm \\
+\midrule
+0.000 & 1.443 & 2.321 & 2.286 & 0.723 & 10.225 & 4.517 \\
+0.001 & 1.443 & 2.315 & 2.289 & 0.719 & 10.200 & 4.514 \\
+0.010 & 1.443 & 2.267 & 2.276 & 0.685 & 9.977 & 4.487 \\
+0.050 & 1.485 & 2.126 & 2.244 & 0.574 & 9.109 & 4.373 \\
+0.100 & 1.601 & \textbf{2.088} & 2.205 & \textbf{0.540} & 8.272 & 4.243 \\
+0.300 & 2.146 & 2.578 & 2.104 & 0.886 & 6.808 & 3.791 \\
+1.000 & 5.711 & 6.779 & 1.876 & 2.230 & 4.115 & 2.519 \\
+2.000 & 13.308 & 14.520 & 1.534 & 3.563 & 1.606 & 1.149 \\
+10.000 & 21.795 & 21.835 & 1.448 & 4.472 & 0.000 & 0.000 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\textbf{Результаты эксперимента}. В таблице 2 приведены результаты обучения для некоторых значений $\lambda$. При $\lambda$ меньших, чем $10^{-3}$, результат оказывался совсем незначительным как с точки зрения качества, так и с точки зрения понижения ранга получаемой матрицы.
+
+Обратившись к таблице 2, а также к рисунку 2, можно заметить, что в условиях данного эксперимента наблюдается желаемый от регуляризатора эффект. При значениях $\lambda$ до $0.1$ мы наблюдаем снижением снижение лосса на тесте и ошибки восстановления, а также одновременное снижение stable rank относительно обучения без регуляризатора $(\lambda = 0)$. Это означает, что регуляризатор при помощи наложения ограничения на "сложность" матрицы, заключающейся в её ранговой структуре, заставляет модель эффективнее обобщаться (мы видим увеличение лосса на train, но при этом уменьшение на test, то есть снижается переобучение). Кроме того, с ростом $\lambda$ уменьшаются нормы матрицы под действием регуляризатора.
+
+При этом дальнейшее увеличение значений $\lambda$ приводит к дальнейшему снижению stable rank, однако лосс на тесте начинает расти. При $\lambda = 10$ приходим к ситуации, когда матрица вырождается в почти нулевую, о чём говорит ядерная и фробениусова норма, а лосс на тесте становится очень большим, т.е. модель совсем перестаёт подстраиваться под данные, так как вес регуляризатора становится очень высоким.
+
+Соотношение test loss и stable rank при изменении $\lambda$ особенно наглядно демонстрируется на рисунке 3. На нём видно, что до определееного момента уменьшение stable rank действительно соотносится с улучшением качества, однако затем качество начинает стремительно падать.
+
+Отдельно отмечу, что при очень большим $\lambda$ stable rank взрывается. Это связано с тем, что и квадрат фробениусовой нормы, и квадрат сингулярной становятся близки к нулю, из-за чего stable rank (как их отношение) становится численно нестабильной метрикой.
+
+\textbf{Сингулярные значения}. На рисунке 4 представлены графики первых 20 сингулярных чисел обученной матрицы $\widehat W = BA$, а также целевой матрицы $W$. Учитывая тот факт, что матрица $W$ строилась как матрица ранга $4$, мы видим, что у целевой матрицы как раз большие значения имеют только 4 сингулярных числа.
+
+При отсутствии регуляризации ($\lambda = 0$) мы ожидаемо получаем матрицу большого ранга (у неё много ненулевых сингулярных значений). 
+
+При увеличении степени регуляризации хвост сингулярных значений начинает падать, что соотносится с нашей логикой о том, что должен уменьшаться ранг получаемой матрицы. При этом оптимальном с точки зрения наблюдений выши $\lambda = 0.1$ ранговая структура не в полной мере соответствует целевой матрице, что говорит о том, что для лучшего приближения матрице всё же могут быть полезны компоненты меньших сингулярных чисел (это может быть связано с теми шумовыми компонентами, которые мы добавляем).
+
+При сильном увеличении $\lambda$ ненулевых собственных значений становится всё меньше, и при $\lambda = 10$ получаем почти вырожденную матрицу.
+
+\begin{center}
+\includegraphics[width=0.6\linewidth]{saved/hard_generalization/analysis_figures/loss_curves_simple.png}
+\captionof{figure}{Exp 1. Train loss и test loss по шагам обучения для выбранных значений $\lambda$.}
+\end{center}
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.76\linewidth]{saved/hard_generalization/analysis_figures/main_metrics_simple.png}
+\caption{Exp 1. Основные метрики в зависимости от $\lambda$.}
+\vspace{1em}
+\begin{minipage}{0.6\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{saved/hard_generalization/analysis_figures/test_loss_stable_rank_simple.png}
+    \captionof{figure}{Exp 1. Test loss и stable rank в зависимости от $\lambda$.}
+\end{minipage}
+\vspace{1em}
+\begin{minipage}{0.6\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{saved/hard_generalization/analysis_figures/singular_values_simple.png}
+    \captionof{figure}{Exp 1. Сингулярные значения $\widehat W=BA$ для выбранных значений $\lambda$.}
+\end{minipage}
+\end{figure}
+\clearpage
+
+\subsection*{Ablation-эксперименты}
+
+Для проверки устойчивости результатов я провёл ablation-эксперименты. В каждом из них изменяется только один параметр, а остальные параметры остаются такими же, как в основной конфигурации.
+$$
+    m \in \{32, 64, 128\},
+    \qquad
+    r \in \{2,4,8\},
+    \qquad
+    \sigma \in \{0.1,0.3,0.5\},
+    \qquad
+    N_{\mathrm{train}} \in \{64,128,256\}.
+$$
+Для каждого значения ablation-параметра используется сетка
+$$
+    \lambda \in
+    \{0,\,0.001,\,0.003,\,0.01,\,0.03,\,0.1,\,0.3,\,1.0,\,2.0\}.
+$$
+
+Изменение скрытой ширины $(m)$ почти не приводит ни к каким изменениям на графиках (рисунок 5) - мы видим, что сохраняется тот же паттерн - сначала уменьшение stable rank соотносится с улучшением качества, а затем качество начинает падать.
+
+А вот в rank, noise и размере выборки (рисунки 6-8) чётко прослеживается, что чем проще становится задача (уменьшается ранг приближаемой матрицы, уменьшается уровень шума, увеличивается размер обучающей выборки), тем слабее становится улучшение качества при уменьшении stable rank. Это наблюдение использую в следующем разделе.
+\clearpage
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.95\linewidth]{saved/hard_generalization/analysis_figures/ablation_width_tradeoff.png}
+\caption{Exp 1. Ablation по скрытой ширине, test loss против stable rank.}
+\vspace{0.8em}
+
+\includegraphics[width=0.95\linewidth]{saved/hard_generalization/analysis_figures/ablation_rank_tradeoff.png}
+\caption{Exp 1. Ablation по рангу целевой матрицы, test loss против stable rank.}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.95\linewidth]{saved/hard_generalization/analysis_figures/ablation_noise_tradeoff.png}
+\caption{Exp 1. Ablation по уровню шума, test loss против stable rank.}
+\vspace{0.8em}
+
+\includegraphics[width=0.95\linewidth]{saved/hard_generalization/analysis_figures/ablation_train_size_tradeoff.png}
+\caption{Exp 1. Ablation по размеру train-выборки, test loss против stable rank.}
+\end{figure}
+\clearpage
+
+\section*{Эксперимент 2}
+
+Этот эксперимент использует большую обучающую выборку, меньший уровень шума и меньшую скрытую ширину. Его используем для сравнения результатов и дополнительной проверки устойчивости по сравнению с предыдущим экспериментом.
+
+\subsection*{Основной эксперимент}
+
+Основные параметры эксперимента приведены в таблице 3.
+
+\begin{table}[h]
+\centering
+\caption{Конфиг основного эксперимента 2.}
+\begin{tabular}{ll}
+\toprule
+Параметр & Значение \\
+\midrule
+Размерность входа и выхода $n$ & 20 \\
+Скрытая ширина $m$ & 32 \\
+Ранг целевой матрицы $r$ & 4 \\
+Масштаб целевой матрицы $s$ & 1.0 \\
+Размер train-выборки & 2048 \\
+Размер test-выборки & 2048 \\
+Стандартное отклонение шума $\sigma$ & 0.05 \\
+Batch size & 256 \\
+Оптимизатор & AdamW \\
+Learning rate & 0.01 \\
+Weight decay & 0 \\
+Число шагов обучения & 2000 \\
+Интервал оценки метрик & 100 шагов \\
+Seed для данных & 1 \\
+Seed для обучения & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Коэффициент регуляризации перебирается по той же сетке, что и в эксперименте 1:
+\begin{multline*}
+\lambda \in
+\{0,\,
+10^{-6},\,10^{-5},\,10^{-4},\,
+10^{-3},\,10^{-2},\,3\cdot10^{-2},\,
+0.05,\,0.075,\,0.1,\,0.15,\,0.2,\,0.3,\\
+0.5,\,0.75,\,
+1.0,\,1.25,\,1.5,\,1.75,\,2.0,\,
+3.0,\,5.0,\,10.0
+\}.
+\end{multline*}
+
+\begin{table}[h]
+\centering
+\caption{Метрики для выбранных $\lambda$ (округление до трёх знаков).}
+\label{tab:baseline-lambda-table}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rrrrrrr}
+\toprule
+$\lambda$ & Train loss & Test loss & Stable rank & Recovery error & Nuclear norm & Frobenius norm \\
+\midrule
+0.000 & 0.054 & \textbf{0.055} & 1.738 & \textbf{0.067} & 8.386 & 4.478 \\
+0.001 & 0.054 & \textbf{0.055} & 1.738 & 0.068 & 8.373 & 4.478 \\
+0.010 & 0.054 & \textbf{0.055} & 1.735 & 0.068 & 8.300 & 4.464 \\
+0.050 & 0.061 & 0.061 & 1.720 & 0.106 & 8.165 & 4.405 \\
+0.100 & 0.084 & 0.084 & 1.698 & 0.185 & 7.988 & 4.327 \\
+0.300 & 0.380 & 0.380 & 1.609 & 0.572 & 7.186 & 3.964 \\
+1.000 & 3.934 & 3.894 & 1.301 & 1.955 & 4.421 & 2.793 \\
+2.000 & 11.773 & 11.434 & 1.015 & 3.358 & 1.705 & 1.530 \\
+10.000 & 21.135 & 20.207 & 1.764 & 4.472 & 0.000 & 0.000 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\textbf{Результаты эксперимента.} Здесь мы уже наблюдаем, что регуляризация не даёт никакого прироста качества. Наилучшие метрики (test loss и recovery error) достигаются при $\lambda = 0$, т.е. при отсутствии регуляризации, а значит и при наибольшем stable rank. Это же подтверждается и графиками на рисунках 10, 11 (качество стабильно падает при увеличении $\lambda$).
+
+\textbf{Сингулярные числа.} Здесь мы видим, что хвосты уменьшаются и приближаются к хвостам целевой матрицы гораздо быстрее, как и в целом всё распределение сингулярных чисел. Это, скорее всего, связано с тем, что из-за маленького шума в матрице доминирующую роль занимают именно изначальные сингулярные компоненты, из-за чего они легко отделяются от шума и восстанавливаются. При этом, всё ещё, наилучшее качество наблюдается при $\lambda = 0$, т.е. на значении, где сингулярные значения приближаются не так хорошо. Это ещё раз подчёркивает, что такие матрица сохраняет компоненты для подгонки под шум.
+
+\begin{center}
+\includegraphics[width=0.6\linewidth]{saved/baseline/analysis_figures/loss_curves_simple.png}
+\captionof{figure}{Exp 2. Train loss и test loss по шагам обучения для выбранных значений $\lambda$.}
+\end{center}
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.76\linewidth]{saved/baseline/analysis_figures/main_metrics_simple.png}
+\caption{Exp 2. Основные метрики в зависимости от $\lambda$.}
+\vspace{1em}
+\begin{minipage}{0.6\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{saved/baseline/analysis_figures/test_loss_stable_rank_simple.png}
+    \captionof{figure}{Exp 2. Test loss и stable rank в зависимости от $\lambda$.}
+\end{minipage}
+\vspace{1em}
+\begin{minipage}{0.6\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{saved/baseline/analysis_figures/singular_values_simple.png}
+    \captionof{figure}{Exp 2. Сингулярные значения $\widehat W=BA$ для выбранных значений $\lambda$.}
+\end{minipage}
+\end{figure}
+\clearpage
+
+\subsection*{Ablation-эксперименты}
+
+Проведу аналогичные ablation-эксперименты:
+
+$$
+    m \in \{2,4,8,16,32,64\},
+    \qquad
+    r \in \{2,4,8\},
+    \qquad
+    \sigma \in \{0,0.05,0.2\},
+    \qquad
+    N_{\mathrm{train}} \in \{256,1024,4096\}.
+$$
+
+Не буду особо лить воду. Просто отмечу, что по рисункам 13-16 видно, что чем более трудной становится задача, тем больше графики походят на те, которые мы видели ранее (по крайней мере, лосс растёт не так быстро). Однако мы всё равно ни в одном из случаев не получаем улучшение качества при использовании регуляризации.
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.95\linewidth]{saved/baseline/analysis_figures/ablation_width_tradeoff.png}
+\caption{Exp 2. Ablation по скрытой ширине, test loss против stable rank.}
+\vspace{0.8em}
+
+\includegraphics[width=0.95\linewidth]{saved/baseline/analysis_figures/ablation_rank_tradeoff.png}
+\caption{Exp 2. Ablation по рангу целевой матрицы, test loss против stable rank.}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\captionsetup{font=small,skip=3pt}
+\includegraphics[width=0.95\linewidth]{saved/baseline/analysis_figures/ablation_noise_tradeoff.png}
+\caption{Exp 2. Ablation по уровню шума, test loss против stable rank.}
+\vspace{0.8em}
+
+\includegraphics[width=0.95\linewidth]{saved/baseline/analysis_figures/ablation_train_size_tradeoff.png}
+\caption{Exp 2. Ablation по размеру train-выборки, test loss против stable rank.}
+\end{figure}
+\clearpage
+
+\section*{Выводы}
+
+В итоге получилось, что регуляризатор действительно делает то, что от него ожидается с точки зрения структуры матрицы: при увеличении $\lambda$ уменьшаются нормы, хвост сингулярных значений становится меньше, а stable rank в большинстве случаев падает. То есть регуляризация действительно толкает решение в сторону более простой низкоранговой структуры.
+
+Однако главное наблюдение состоит в том, что уменьшение stable rank само по себе не означает автоматического улучшения качества. В первом, более сложном, эксперименте умеренная регуляризация оказалась полезной. При небольших положительных $\lambda$ test loss и recovery error стали ниже, чем при $\lambda = 0$. Это похоже на ситуацию, где модель без регуляризации начинает подстраиваться под шум, а регуляризатор ограничивает эту подгонку (в данном случае - через ранг матрицы) и помогает обобщению.
+
+Во втором эксперименте прироста качества не наблюдается, скорее всего, потому что сама задача оказывается достаточно простой для модели без регуляризации. Получается, что уровень шума ниже, данных больше, а целевая низкоранговая структура хорошо восстанавливается и при $\lambda = 0$. В такой ситуации регуляризатор не подавляет переобучение, а вводит дополнительное смещение в решение. Он уменьшает stable rank и хвост сингулярных значений, но вместе с этим отбрасывает компоненты, которые всё ещё помогают минимизировать ошибку восстановления. Поэтому качество на тесте начинает ухудшаться при положительных $\lambda$.
+
+\end{document}

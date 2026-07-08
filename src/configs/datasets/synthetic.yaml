@@ -1,0 +1,7 @@
+n_features: 20
+rank: 4
+n_train: 2048
+n_test: 2048
+noise_std: 0.05
+target_scale: 1.0
+seed: 1
